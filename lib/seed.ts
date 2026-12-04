@@ -1,0 +1,17 @@
+﻿import type { Product, Variant } from "./catalog";
+
+function color(id: string, name: string, hex: string, photo: string): Variant {
+  return { id, name, color: hex, image: `/images/${photo}.jpg` };
+}
+
+export const seedProducts: Omit<Product, "media">[] = [
+  { id: "leao", name: "Leão Geométrico Decorativo", cents: 5990, category: "decoracao", dimensions: "15 × 8 × 7 cm", grams: 105, material: "PLA", description: "Leão em estilo low poly com faces facetadas. Uma peça de destaque para estantes, mesas e nichos.", variants: [color("turquesa", "Turquesa", "#20b4bf", "leao"), color("marfim", "Marfim", "#efe4cf", "leao-marfim"), color("grafite", "Grafite", "#555962", "leao-grafite")] },
+  { id: "vaso", name: "Vaso Espiral Moderno", cents: 4990, category: "decoracao", dimensions: "18 × 10 × 10 cm", grams: 115, material: "PLA", description: "Vaso vazado com desenho espiral para arranjos secos. Use um recipiente interno para flores que precisem de água.", variants: [color("marfim", "Marfim", "#efe4cf", "vaso-marfim"), color("turquesa", "Turquesa", "#159a9d", "vaso-turquesa")] },
+  { id: "suporte", name: "Suporte para Celular", cents: 2990, category: "utilidades", dimensions: "9 × 8 × 9 cm", grams: 65, material: "PLA", description: "Suporte de mesa inclinado para consultar mensagens, acompanhar receitas ou fazer videochamadas.", variants: [color("preto", "Preto", "#25292f", "suporte-preto"), color("turquesa", "Turquesa", "#1eb8bd", "suporte-turquesa")] },
+  { id: "organizador", name: "Organizador de Mesa", cents: 3990, category: "utilidades", dimensions: "13 × 10 × 8 cm", grams: 140, material: "PLA", description: "Compartimentos em alturas diferentes para reunir canetas, clipes e acessórios de mesa.", variants: [color("grafite", "Grafite", "#53565b", "organizador"), color("turquesa", "Turquesa", "#1eb8bd", "organizador-turquesa"), color("marfim", "Marfim", "#efe4cf", "organizador-marfim")] },
+  { id: "chaveiro-astronauta", name: "Chaveiro Astronauta", cents: 1490, category: "chaveiros", dimensions: "5 × 3 × 2 cm", grams: 17, material: "PLA e argola metálica", description: "Mini astronauta para chaves, bolsos de mochila e estojos. Acompanha argola metálica.", variants: [color("azul", "Azul", "#438cc9", "astronauta-azul"), color("rosa", "Rosa", "#e389a1", "astronauta-rosa")] },
+  { id: "dragao-articulado", name: "Dragão Articulado", cents: 4990, category: "geek", dimensions: "31 × 8 × 5 cm", grams: 92, material: "PLA", description: "Dragão colecionável com segmentos articulados que permitem mudar sua posição sobre a mesa ou estante.", variants: [color("roxo", "Roxo", "#8158a7", "dragao-roxo"), color("turquesa", "Turquesa", "#1eb8bd", "dragao-turquesa")] },
+  { id: "chaveiro-coracao", name: "Chaveiro Coração Facetado", cents: 1290, category: "chaveiros", dimensions: "4 × 4 × 1 cm", grams: 12, material: "PLA e argola metálica", description: "Coração geométrico leve, com acabamento facetado e argola metálica.", variants: [color("turquesa", "Turquesa", "#1eb8bd", "coracao-turquesa"), color("vermelho", "Vermelho", "#ce3947", "coracao-vermelho")] },
+  { id: "suporte-controle", name: "Suporte para Controle", cents: 3990, category: "geek", dimensions: "13 × 10 × 10 cm", grams: 98, material: "PLA", description: "Base angular para apoiar o controle entre partidas e organizar o espaço de jogo.", variants: [color("preto", "Preto", "#25292f", "controle-preto"), color("branco", "Branco", "#f2f2ed", "controle-branco")] },
+];
+
