@@ -1,2 +1,6 @@
-const config = { devIndicators: false };
+const config = {
+  devIndicators: false,
+  serverExternalPackages: ["@libsql/client", "libsql"],
+};
+
 export default config;

@@ -1,25 +1,16 @@
-﻿import { randomUUID } from "node:crypto";
+import type { Client, InStatement } from "@libsql/client";
+import { createClient as createRemoteClient } from "@libsql/client/web";
+import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { dirname, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { Product, ProductMedia } from "./catalog";
 import { seedProducts } from "./seed";
 
 type ProductRow = { data: string };
 type MediaRow = { id: string; product_id: string; variant_id: string | null; type: ProductMedia["type"] };
 
-let connection: DatabaseSync | undefined;
-
-export function database() {
-  if (connection) return connection;
-  const filename = process.env.STORE_DATABASE_PATH || join(process.cwd(), ".store", "catalog.sqlite");
-  mkdirSync(dirname(filename), { recursive: true });
-  const db = new DatabaseSync(filename);
-  try {
-    db.exec(`
-      PRAGMA busy_timeout = 5000;
-      PRAGMA journal_mode = WAL;
-      PRAGMA foreign_keys = ON;
+const schema = `
       CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS media (
         id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES products(id),
@@ -48,34 +39,83 @@ export function database() {
         estimated_date TEXT
       );
       CREATE TABLE IF NOT EXISTS store_migrations (id TEXT PRIMARY KEY);
-      BEGIN IMMEDIATE;
-    `);
-    const insert = db.prepare("INSERT OR IGNORE INTO products (id, data) VALUES (?, ?)");
-    for (const product of seedProducts) insert.run(product.id, JSON.stringify(product));
-    const migration = db.prepare("INSERT OR IGNORE INTO store_migrations VALUES (?)").run("catalog-colors-2026");
-    if (migration.changes) {
-      const find = db.prepare("SELECT data FROM products WHERE id = ?");
-      const update = db.prepare("UPDATE products SET data = ? WHERE id = ?");
-      for (const seed of seedProducts.filter(item => item.id === "leao" || item.id === "organizador")) {
-        const row = find.get(seed.id) as ProductRow;
-        const product = JSON.parse(row.data) as Omit<Product, "media">;
-        const added = seed.variants.filter(variant => !product.variants.some(existing => existing.id === variant.id));
-        update.run(JSON.stringify({ ...product, variants: [...product.variants, ...added] }), product.id);
+`;
+
+let connection: Promise<Client> | undefined;
+
+async function connect() {
+  const remoteSetting = process.env.TURSO_DATABASE_URL?.trim();
+  const authToken = process.env.TURSO_AUTH_TOKEN?.trim();
+  let local = false;
+  let url: string;
+
+  if (remoteSetting) {
+    url = remoteSetting.replace(/^libsql:/, "https:");
+    if (!authToken || (process.env.VERCEL === "1" && new URL(url).protocol !== "https:")) {
+      throw new Error("Configure uma URL HTTPS do Turso e o token do banco.");
+    }
+  } else {
+    if (process.env.VERCEL === "1" || authToken) {
+      throw new Error("Configure TURSO_DATABASE_URL e TURSO_AUTH_TOKEN para usar o banco remoto.");
+    }
+    local = true;
+    const filename = resolve(/* turbopackIgnore: true */ process.env.STORE_DATABASE_PATH || ".store/catalog.sqlite");
+    mkdirSync(dirname(filename), { recursive: true });
+    url = pathToFileURL(filename).href;
+  }
+
+  const db = local ? (await import("@libsql/client")).createClient({ url }) : createRemoteClient({ url, authToken });
+  try {
+    if (local) {
+      await db.execute("PRAGMA busy_timeout = 5000");
+      await db.execute("PRAGMA journal_mode = WAL");
+      await db.execute("PRAGMA foreign_keys = ON");
+    }
+
+    const statements: InStatement[] = schema.split(";").map(sql => sql.trim()).filter(Boolean);
+    for (const product of seedProducts) {
+      statements.push({
+        sql: "INSERT OR IGNORE INTO products (id, data) VALUES (?, ?)",
+        args: [product.id, JSON.stringify(product)],
+      });
+    }
+
+    const migration = "catalog-colors-2026";
+    for (const seed of seedProducts.filter(item => item.id === "leao" || item.id === "organizador")) {
+      for (const variant of seed.variants) {
+        statements.push({
+          sql: `UPDATE products SET data = json_insert(data, '$.variants[#]', json(?))
+            WHERE id = ? AND NOT EXISTS (SELECT 1 FROM store_migrations WHERE id = ?)
+            AND NOT EXISTS (SELECT 1 FROM json_each(products.data, '$.variants') WHERE json_extract(value, '$.id') = ?)`,
+          args: [JSON.stringify(variant), seed.id, migration, variant.id],
+        });
       }
     }
-    db.exec("COMMIT");
+    statements.push({ sql: "INSERT OR IGNORE INTO store_migrations VALUES (?)", args: [migration] });
+    await db.batch(statements, "write");
+    return db;
   } catch (error) {
     db.close();
     throw error;
   }
-  connection = db;
-  return db;
 }
 
-export function listProducts(): Product[] {
-  const db = database();
-  const rows = db.prepare("SELECT data FROM products ORDER BY rowid").all() as ProductRow[];
-  const media = db.prepare("SELECT id, product_id, variant_id, type FROM media ORDER BY rowid DESC").all() as MediaRow[];
+export function database() {
+  connection ??= connect().catch(error => {
+    connection = undefined;
+    throw error;
+  });
+  return connection;
+}
+
+export async function listProducts(): Promise<Product[]> {
+  const db = await database();
+  const [productResult, mediaResult] = await db.batch([
+    "SELECT data FROM products ORDER BY rowid",
+    "SELECT id, product_id, variant_id, type FROM media ORDER BY rowid DESC",
+  ], "read");
+  const rows = productResult.rows as unknown as ProductRow[];
+  const media = mediaResult.rows as unknown as MediaRow[];
   return rows.map(row => {
     const product = JSON.parse(row.data) as Omit<Product, "media">;
     return {
@@ -87,39 +127,37 @@ export function listProducts(): Product[] {
   });
 }
 
-export function addMedia(productId: string, variantId: string | null, mime: string, content: Uint8Array) {
-  database().prepare("INSERT INTO media VALUES (?, ?, ?, ?, ?, ?)")
-    .run(randomUUID(), productId, variantId, mime.startsWith("image/") ? "image" : "video", mime, content);
+function mediaInsert(productId: string, variantId: string | null, mime: string, content: Uint8Array): InStatement {
+  return {
+    sql: "INSERT INTO media VALUES (?, ?, ?, ?, ?, ?)",
+    args: [randomUUID(), productId, variantId, mime.startsWith("image/") ? "image" : "video", mime, Uint8Array.from(content).buffer],
+  };
 }
 
-export function removeMedia(productId: string, id: string) {
-  database().prepare("DELETE FROM media WHERE id = ? AND product_id = ?").run(id, productId);
+export async function addMedia(productId: string, variantId: string | null, mime: string, content: Uint8Array) {
+  const db = await database();
+  await db.execute(mediaInsert(productId, variantId, mime, content));
 }
 
-export function getMedia(id: string) {
-  return database().prepare("SELECT mime, content FROM media WHERE id = ?").get(id) as
-    { mime: string; content: Uint8Array } | undefined;
+export async function removeMedia(productId: string, id: string) {
+  const db = await database();
+  await db.execute({ sql: "DELETE FROM media WHERE id = ? AND product_id = ?", args: [id, productId] });
 }
 
-export function saveProduct(product: Omit<Product, "media">, cover?: { mime: string; content: Uint8Array }) {
-  const db = database();
-  const save = () => db.prepare(`
-    INSERT INTO products (id, data) VALUES (?, ?)
-    ON CONFLICT(id) DO UPDATE SET data = excluded.data
-  `).run(product.id, JSON.stringify(product));
+export async function getMedia(id: string) {
+  const db = await database();
+  const { rows } = await db.execute({ sql: "SELECT mime, content FROM media WHERE id = ?", args: [id] });
+  if (!rows[0]) return null;
+  return { mime: rows[0].mime as string, content: new Uint8Array(rows[0].content as ArrayBuffer) };
+}
 
-  if (!cover) {
-    save();
-    return;
-  }
-
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    save();
-    addMedia(product.id, product.variants[0].id, cover.mime, cover.content);
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+export async function saveProduct(product: Omit<Product, "media">, cover?: { mime: string; content: Uint8Array }) {
+  const statements: InStatement[] = [{
+    sql: `INSERT INTO products (id, data) VALUES (?, ?)
+      ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
+    args: [product.id, JSON.stringify(product)],
+  }];
+  if (cover) statements.push(mediaInsert(product.id, product.variants[0].id, cover.mime, cover.content));
+  const db = await database();
+  await db.batch(statements, "write");
 }

@@ -1,11 +1,11 @@
-﻿import { currentAdmin, loginAdmin, logoutAdmin, saveAdministrator } from "../../../lib/admin-auth";
+import { currentAdmin, loginAdmin, logoutAdmin, saveAdministrator } from "../../../lib/admin-auth";
 import { boundedRequest } from "../../../lib/bounded-request";
 import { randomUUID } from "node:crypto";
 import { addMedia, listProducts, removeMedia, saveProduct } from "../../../lib/database";
 import { categories, normalize, type Variant } from "../../../lib/catalog";
 import { sameOrigin } from "../../../lib/request-origin";
 
-const maxFileSize = 12 * 1024 * 1024;
+import { maxUploadBytes as maxFileSize } from "../../../lib/upload-limits";
 const jpeg = [255, 216, 255];
 const png = [137, 80, 78, 71, 13, 10, 26, 10];
 const webm = [26, 69, 223, 163];
@@ -66,7 +66,7 @@ export async function POST(request: Request) {
   }
 
   const productId = form.get("product");
-  const product = productId ? listProducts().find(item => item.id === productId) : undefined;
+  const product = productId ? (await listProducts()).find(item => item.id === productId) : undefined;
   const field = (name: string) => String(form.get(name) ?? "").trim();
   const slug = (value: string) => normalize(value).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 65);
   function newVariant(): Variant | null {
@@ -103,7 +103,7 @@ export async function POST(request: Request) {
       if (!mime?.startsWith("image/")) return productResult("invalido");
       cover = { mime, content };
     }
-    saveProduct({ id, name, cents, category, description, dimensions, grams, material, variants: product?.variants ?? [variant!] }, cover);
+    await saveProduct({ id, name, cents, category, description, dimensions, grams, material, variants: product?.variants ?? [variant!] }, cover);
     return productResult("produto-salvo", true);
   }
 
@@ -113,13 +113,13 @@ export async function POST(request: Request) {
     const variant = newVariant();
     if (!variant || product.variants.length >= 20 || product.variants.some(entry => entry.id === variant.id)) return productResult("dados");
     const { id, name, cents, category, description, dimensions, grams, material, variants } = product;
-    saveProduct({ id, name, cents, category, description, dimensions, grams, material, variants: [...variants, variant] });
+    await saveProduct({ id, name, cents, category, description, dimensions, grams, material, variants: [...variants, variant] });
     return productResult("cor-adicionada", true);
   }
   if (action === "remove") {
     const id = form.get("media");
     if (typeof id !== "string") return productResult("invalido");
-    removeMedia(product.id, id);
+    await removeMedia(product.id, id);
     return productResult("removido", true);
   }
 
@@ -133,10 +133,6 @@ export async function POST(request: Request) {
   const mime = mimeOf(content);
   if (!mime) return productResult("invalido");
 
-  addMedia(product.id, variantId || null, mime, content);
+  await addMedia(product.id, variantId || null, mime, content);
   return productResult("salvo", true);
 }
-
-
-
-

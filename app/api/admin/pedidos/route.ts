@@ -1,4 +1,4 @@
-﻿import { isAdmin } from "../../../../lib/admin-auth";
+import { isAdmin } from "../../../../lib/admin-auth";
 import { boundedRequest } from "../../../../lib/bounded-request";
 import { getOrderSnapshot, updateOrderStatus } from "../../../../lib/orders";
 import { orderStages, type OrderStage } from "../../../../lib/order-types";
@@ -14,7 +14,7 @@ function validDate(date: unknown): date is string {
 
 export async function GET() {
   if (!await isAdmin()) return Response.json({ error: "Acesso restrito." }, { status: 401, headers });
-  return Response.json(getOrderSnapshot(), { headers });
+  return Response.json(await getOrderSnapshot(), { headers });
 }
 
 export async function POST(request: Request) {
@@ -29,8 +29,8 @@ export async function POST(request: Request) {
   if (status === "production" && !estimatedDate) {
     return Response.json({ error: "Informe a previsão de conclusão ao iniciar a produção." }, { status: 400, headers });
   }
-  if (!updateOrderStatus(id, status as OrderStage, estimatedDate)) {
+  if (!await updateOrderStatus(id, status as OrderStage, estimatedDate)) {
     return Response.json({ error: "Pedido não encontrado." }, { status: 404, headers });
   }
-  return Response.json(getOrderSnapshot(), { headers });
+  return Response.json(await getOrderSnapshot(), { headers });
 }

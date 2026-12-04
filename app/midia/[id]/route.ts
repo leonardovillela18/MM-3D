@@ -1,8 +1,8 @@
-﻿import { getMedia } from "../../../lib/database";
+import { getMedia } from "../../../lib/database";
 
 export function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  return params.then(({ id }) => {
-    const media = getMedia(id);
+  return params.then(async ({ id }) => {
+    const media = await getMedia(id);
     if (!media) return new Response(null, { status: 404 });
 
     const { mime, content } = media;

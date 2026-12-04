@@ -1,4 +1,4 @@
-﻿import Link from "next/link";
+import Link from "next/link";
 import { ArrowLeft, LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { currentCustomer } from "../../lib/customer-auth";
 import { isAdmin } from "../../lib/admin-auth";
@@ -19,7 +19,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const [customer, admin] = await Promise.all([currentCustomer(), isAdmin()]);
   const message = status && Object.hasOwn(errors, status) ? errors[status] : null;
   const destination = next === "carrinho" ? "/carrinho" : "/";
-  const orders = customer ? getOrders(customer.id) : [];
+  const orders = customer ? await getOrders(customer.id) : [];
 
   return <main className={customer ? "wrap account-page page-enter" : "wrap account-page account-page-guest page-enter"}>
     <div>
@@ -73,6 +73,3 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     </div>
   </main>;
 }
-
-
-

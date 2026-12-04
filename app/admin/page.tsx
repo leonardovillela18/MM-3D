@@ -1,4 +1,4 @@
-﻿import Link from "next/link";
+import Link from "next/link";
 import { adminConfigured, currentAdmin, listAdmins } from "../../lib/admin-auth";
 
 
@@ -32,7 +32,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     <Link href="/">← Voltar à loja</Link>
     <h1>Painel da loja</h1>
     {message && <p role="status">{message}</p>}
-    {adminConfigured() ? <form className="admin-form" action="/api/admin" method="post">
+    {(await adminConfigured()) ? <form className="admin-form" action="/api/admin" method="post">
       <input type="hidden" name="action" value="login" />
       <label>Usuário<input name="username" autoComplete="username" maxLength={32} required /></label>
       <label>Senha<input type="password" name="password" autoComplete="current-password" maxLength={128} required /></label>
@@ -52,6 +52,6 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <Link href="/admin?aba=usuarios" aria-current={users ? "page" : undefined}>Usuários</Link>
     </nav>
     {message && <p role="status" className="admin-status">{message}</p>}
-    {users ? <AdminUsers users={listAdmins()} current={admin.username} /> : <AdminOrders initial={getOrderSnapshot()} />}
+    {users ? <AdminUsers users={await listAdmins()} current={admin.username} /> : <AdminOrders initial={await getOrderSnapshot()} />}
   </main>;
 }

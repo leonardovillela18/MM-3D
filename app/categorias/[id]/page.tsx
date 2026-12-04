@@ -1,4 +1,4 @@
-﻿import { notFound } from "next/navigation";
+import { notFound } from "next/navigation";
 import HomeStore from "../../../components/storefront";
 import { categories } from "../../../lib/catalog";
 import { listProducts } from "../../../lib/database";
@@ -17,9 +17,7 @@ export default async function CategoryPage({ params }: Props) {
   const { id } = await params;
   const category = categories.find(entry => entry.id === id);
   if (!category) notFound();
-  const catalog = listProducts();
+  const catalog = await listProducts();
   const visible = catalog.filter(product => product.category === id);
   return <HomeStore store={store} catalog={catalog} visible={visible} categoryId={category.id} title={category.name} description={category.description} />;
 }
-
-

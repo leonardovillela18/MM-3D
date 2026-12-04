@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState, type FormEvent } from "react";
 import { X } from "lucide-react";
@@ -8,7 +8,7 @@ import { ProductForm } from "./admin-product-form";
 const messages: Record<string, string> = {
   "produto-salvo": "Produto salvo no catálogo.", "cor-adicionada": "Cor adicionada.",
   salvo: "Mídia publicada.", removido: "Mídia removida.",
-  dados: "Confira os dados do produto ou da cor.", invalido: "Selecione um arquivo válido de até 12 MB.",
+  dados: "Confira os dados do produto ou da cor.", invalido: "Selecione um arquivo válido dentro do limite de tamanho.",
 };
 
 export function CatalogEditor({ product, category, close, saved }: {

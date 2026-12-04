@@ -1,4 +1,4 @@
-﻿import { boundedRequest } from "../../../lib/bounded-request";
+import { boundedRequest } from "../../../lib/bounded-request";
 import { listProducts } from "../../../lib/database";
 import { currentCustomer } from "../../../lib/customer-auth";
 import { money } from "../../../lib/catalog";
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Confira os itens do carrinho. Cada pedido aceita até 30 combinações de produto e cor." }, { status: 400 });
   }
 
-  const catalog = listProducts();
+  const catalog = await listProducts();
   const seen = new Set<string>();
   const items: OrderLine[] = [];
   let total = 0;
@@ -41,7 +41,8 @@ export async function POST(request: Request) {
     total += product.cents * quantity;
   }
 
-  const order = recordOrder(body.key, name, customer?.id ?? null, items, total);
+    const order = await recordOrder(body.key, name, customer?.id ?? null, items, total);
+  if (!order) return Response.json({ error: "Não foi possível confirmar este pedido." }, { status: 409 });
   const code = order.id.slice(0, 8).toUpperCase();
   const message = [
     `Olá, MM Impressão 3D! Meu nome é ${order.customerName} e gostaria de confirmar o pedido #${code}.`,
